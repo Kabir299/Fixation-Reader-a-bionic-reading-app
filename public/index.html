@@ -309,6 +309,10 @@ select{height:36px;border:1px solid var(--line);border-radius:9px;background:var
 .msg.thinking{color:var(--muted)}
 .cite{border:0;background:var(--accent-soft);color:var(--accent);font-family:var(--f-mono);font-size:11px;padding:1px 5px;border-radius:5px;vertical-align:1px}
 .msg.user .cite{background:rgba(255,255,255,.2);color:inherit}
+.ask-scope{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--muted);flex:none}
+.ask-scope span{margin-right:4px}
+.ask-scope button{border:1px solid var(--line);background:var(--raised);border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.ask-scope button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;flex:none}
 .chip{border:1px solid var(--line);background:var(--raised);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:500}
 .chip:hover{border-color:var(--accent);color:var(--accent)}
@@ -491,7 +495,7 @@ a.btn.primary{color:var(--accent-ink)}
   <aside class="drawer right" id="right" aria-label="Study">
     <div class="tabs" role="tablist">
       <button role="tab" data-rtab="sum" aria-selected="true">Summarise</button>
-      <button role="tab" data-rtab="discuss" aria-selected="false">Discuss</button>
+      <button role="tab" data-rtab="discuss" aria-selected="false">Ask</button>
       <button role="tab" data-rtab="quiz" aria-selected="false">Quiz</button>
       <button role="tab" data-rtab="notes" aria-selected="false">Notes</button>
       <button class="icon-btn" data-close="right" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -508,7 +512,8 @@ a.btn.primary{color:var(--accent-ink)}
     </section>
     <section class="pane" id="pane-discuss" hidden>
       <div class="ai-off" hidden>Discussion and quizzes aren’t available right now. Highlights, notes and read-aloud still work.</div>
-      <div class="seg" id="chatMode"><button data-cm="ask" aria-pressed="true">Ask the text</button><button data-cm="examine" aria-pressed="false">Cross-examine me</button></div>
+      <div class="seg" id="chatMode"><button data-cm="ask" aria-pressed="true">Ask questions</button><button data-cm="examine" aria-pressed="false">Cross-examine me</button></div>
+      <div class="ask-scope" id="askScope" role="group" aria-label="What to search"><span>Search</span><button data-sc="book" aria-pressed="true">Whole book</button><button data-sc="section" aria-pressed="false">This section</button></div>
       <div class="chat" id="chat"></div>
       <div class="chips" id="chips">
         <button class="chip" data-chip="terms">Key terms</button>
@@ -626,7 +631,7 @@ a.btn.primary{color:var(--accent-ink)}
     <form class="fb-form" id="fbForm" role="search"><input id="fbIn" type="search" placeholder="Title, author or topic" aria-label="Search for books" autocomplete="off" enterkeyhint="search"><button class="btn primary">Search</button></form>
     <label class="fb-free"><input type="checkbox" id="fbFree"> Free to read only</label>
     <div class="fb-out" id="fbOut" aria-live="polite"></div>
-    <p class="fb-note">Search by Open Library. Books you can add in one tap come from Project Gutenberg and Standard Ebooks, and are free and public domain in the US.</p>
+    <p class="fb-note">Search by Open Library. Books you can add in one tap come from Project Gutenberg and are free and public domain in the US.</p>
   </div>
 </div>
 <div class="dropzone" id="dropZone" hidden>Drop to add to your library</div>
@@ -743,7 +748,7 @@ const DB=(()=>{
 /* ---------------- state ---------------- */
 const DEF={bionic:true,fix:3,sacc:1,rest:72,font:'literata',fs:20,lh:1.75,measure:66,paper:'auto',follow:true,wpm:300,rate:1,voice:'',voicePicked:false,mode:'pacer'};
 const S={set:Object.assign({},DEF,LS.get('fx.settings',{})),metas:[],book:null,meta:null,sec:0,cur:0,playing:false,tok:0,timer:null,sentOn:-1,
-  chat:{mode:'ask',turns:[],ctl:null,busy:false},quiz:null,quizLevel:'understand',quizCount:5,voices:[],aiVoices:[],aiChecked:false,bestDevice:'',userScrollAt:0,lastAct:Date.now(),prevMode:'listen',selRange:null,hlActive:null};
+  chat:{mode:'ask',scope:'book',turns:[],ctl:null,busy:false},quiz:null,quizLevel:'understand',quizCount:5,voices:[],aiVoices:[],aiChecked:false,bestDevice:'',userScrollAt:0,lastAct:Date.now(),prevMode:'listen',selRange:null,hlActive:null};
 let TOK=[],WP=[],PST=[],SENTS=[],SENTOF=[],spans=[];
 const FONTS={literata:'"Literata", Georgia, serif',lexend:'"Lexend", system-ui, sans-serif',atkinson:'"Atkinson Hyperlegible", system-ui, sans-serif',georgia:'Georgia, "Times New Roman", serif'};
 const app=$('#app'),reader=$('#reader'),page=$('#page'),mainWrap=$('#mainWrap'),left=$('#left'),right=$('#right'),scrim=$('#scrim');
@@ -754,7 +759,7 @@ const samplePromise=(C&&C.use)?C.use('sample').catch(()=>null):Promise.resolve(n
 let downloads=null;if(C&&C.use)C.use('downloads').then(d=>downloads=d).catch(()=>{});
 let aiOff=false;
 samplePromise.then(s=>{if(!s)markAIOff();});
-function markAIOff(){aiOff=true;$$('.ai-off').forEach(e=>e.hidden=false);$('#chatMode').hidden=true;$('#chips').hidden=true;$('#askForm').hidden=true;$('#quizSetup').hidden=true;$('#sumSetup').hidden=true;}
+function markAIOff(){aiOff=true;$$('.ai-off').forEach(e=>e.hidden=false);$('#chatMode').hidden=true;$('#askScope').hidden=true;$('#chips').hidden=true;$('#askForm').hidden=true;$('#quizSetup').hidden=true;$('#sumSetup').hidden=true;}
 async function getSample(){const s=await samplePromise;if(!s){markAIOff();return null;}return s;}
 const PERMANENT=new Set(['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed']);
 function aiErr(e){const c=e&&e.code;return ({not_granted:'The AI service refused this site’s request.',sampling_disabled:'The AI service isn’t set up on this site yet.',rate_limited:'Too many requests right now. Wait a minute, then try again.',session_expired:'Your session expired. Reload the page, then retry.',prompt_too_large:'This section is too long to send at once. Try a shorter section.',refused:'Claude declined that request. Try asking it differently.',empty_completion:'Claude returned an empty answer. Try asking differently.',invalid_json:'The answer came back in the wrong format. Try again.'})[c]||'Couldn’t reach Claude. Try again in a moment.';}
@@ -1390,7 +1395,7 @@ function renderSection(){
   });
   html+=figHtml(-1);
   const nxt=S.book.sections[S.sec+1],prv=S.book.sections[S.sec-1];
-  html+=`<footer class="sec-end"><div class="sec-acts"><button class="btn primary" data-act="sum">Summarise this section</button><button class="btn" data-act="quiz">Quiz me on it</button></div><div class="nav">${prv?`<button class="btn" data-act="prev">← Previous</button>`:''}${nxt?`<button class="btn" data-act="next" title="${esc(nxt.title)}">Next section →</button>`:'<span style="color:var(--paper-muted)">End of book</span>'}</div></footer>`;
+  html+=`<footer class="sec-end"><div class="sec-acts"><button class="btn primary" data-act="sum">Summarise this section</button><button class="btn" data-act="quiz">Quiz me on it</button><button class="btn" data-act="ask">Ask a question</button></div><div class="nav">${prv?`<button class="btn" data-act="prev">← Previous</button>`:''}${nxt?`<button class="btn" data-act="next" title="${esc(nxt.title)}">Next section →</button>`:'<span style="color:var(--paper-muted)">End of book</span>'}</div></footer>`;
   page.innerHTML=html;
   page.classList.toggle('bionic',S.set.bionic);
   spans=Array.from(page.getElementsByClassName('w'));
@@ -1785,6 +1790,7 @@ page.addEventListener('click',e=>{
   const act=e.target.closest('[data-act]');
   if(act){const a=act.dataset.act;
     if(a==='quiz'){openStudy('quiz');return;}
+    if(a==='ask'){openAsk();return;}
     if(a==='sum'){openStudy('sum');if(!(S.meta.sums&&S.meta.sums[S.sec]))summarise(false);return;}
     if(a==='next'){openSection(S.sec+1,0);return;}
     if(a==='prev'){openSection(S.sec-1,0);return;}
@@ -1903,7 +1909,61 @@ function sectionContext(max=42000){
   for(let i=0;i<sec.paras.length;i++){const line=`[¶${i+1}] ${sec.paras[i]}\n`;if(out.length+line.length>max){out+='[…the rest of the section is cut for length…]\n';break;}out+=line;}
   return out;
 }
-function chatInstructions(){
+/* Whole-book questions: score every paragraph against the question (BM25) and send the best passages. */
+const BOOK_BUDGET=42000;
+const STOPW=new Set('a an the and or but if of to in on at by for with from as is are was were be been being it its this that these those you he she we they them his her their our your me not no do does did done than then there here what which who whom whose when where why how all any can could would should will shall may might must about into over under after before between through during up down out off again once also just very more most some such only own same too say says said tell explain mean means book chapter section part author write wrote'.split(' '));
+function qTerms(t){
+  return (String(t).toLowerCase().match(/\p{L}[\p{L}\p{N}'’-]*/gu)||[]).map(w=>w.replace(/['’]s$/,''))
+    .filter(w=>w.length>2&&!STOPW.has(w)).map(w=>w.length>5?w.replace(/(ingly|edly|ings|ing|ied|ies|ed|es|ly|s)$/,''):w);
+}
+let BIDX=null;
+function bookIndex(){
+  if(BIDX&&BIDX.id===S.meta.id&&BIDX.n===S.book.sections.length) return BIDX;
+  const docs=[],df=new Map();let chars=0,len=0;
+  S.book.sections.forEach((sec,si)=>sec.paras.forEach((t,pi)=>{
+    const tf=new Map();const ts=qTerms(t);ts.forEach(w=>tf.set(w,(tf.get(w)||0)+1));
+    tf.forEach((_,w)=>df.set(w,(df.get(w)||0)+1));
+    docs.push({si,pi,tf,len:ts.length});chars+=t.length;len+=ts.length;
+  }));
+  BIDX={id:S.meta.id,n:S.book.sections.length,docs,df,chars,avg:len/Math.max(1,docs.length)};
+  return BIDX;
+}
+function bookPassages(question){
+  const ix=bookIndex(),secs=S.book.sections;
+  const pick=new Set();
+  if(ix.chars<=BOOK_BUDGET){ix.docs.forEach(d=>pick.add(d.si+':'+d.pi));}
+  else{
+    const qs=[...new Set(qTerms(question))];const N=ix.docs.length;
+    const scored=[];
+    for(const d of ix.docs){
+      let sc=0;
+      for(const w of qs){const f=d.tf.get(w);if(!f)continue;const n=ix.df.get(w)||0;const idf=Math.log(1+(N-n+0.5)/(n+0.5));sc+=idf*(f*2.2)/(f+1.2*(0.25+0.75*d.len/ix.avg));}
+      if(sc>0) scored.push({d,sc:sc*(d.si===S.sec?1.15:1)});
+    }
+    scored.sort((a,b)=>b.sc-a.sc);
+    // where the reader is now, so "what does this mean?" works too
+    const here=WP[S.cur]!=null?WP[S.cur]:0;
+    let used=0;const cost=(si,pi)=>secs[si]&&secs[si].paras[pi]?secs[si].paras[pi].length+16:0;
+    const take=(si,pi)=>{const k=si+':'+pi;if(pick.has(k))return;const c=cost(si,pi);if(!c||used+c>BOOK_BUDGET)return;pick.add(k);used+=c;};
+    for(let k=-1;k<=1;k++) take(S.sec,here+k);
+    for(const {d} of scored.slice(0,40)){if(used>BOOK_BUDGET*0.95)break;take(d.si,d.pi);take(d.si,d.pi-1);take(d.si,d.pi+1);}
+    if(!scored.length) secs.forEach((sec,si)=>{take(si,0);take(si,1);}); // vague question: give the opening of each section
+  }
+  const keys=[...pick].map(k=>k.split(':').map(Number)).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  let out='',lastS=-1;
+  for(const [si,pi] of keys){
+    if(si!==lastS){out+=`\n## §${si+1} · ${secs[si].title}\n`;lastS=si;}
+    out+=`[§${si+1} ¶${pi+1}] ${secs[si].paras[pi]}\n`;
+  }
+  return {text:out,whole:ix.chars<=BOOK_BUDGET};
+}
+function bookInstructions(question){
+  const secs=S.book.sections,{text,whole}=bookPassages(question);
+  const toc=secs.map((x,i)=>`${i+1}. ${x.title}`).join('\n').slice(0,6000);
+  return `You are the reading companion inside a reading app. The reader is reading "${S.meta.title}"${S.meta.author?` by ${S.meta.author}`:''} and is currently in section ${S.sec+1}, "${secs[S.sec].title}". Here is the book's list of sections:\n\n<contents>\n${toc}\n</contents>\n\n${whole?'Here is the whole book':'Here are the passages from across the book that best match the reader\'s question'}, each labelled [§section ¶paragraph]:\n\n<passages>${text}</passages>\n\nYour role: answer the reader's questions about this book from these passages. Cite the passages you use as [§n ¶m], copying the labels exactly. Answer the question directly first, then add brief supporting detail. ${whole?'If the book doesn\'t answer it, say so in a few words':'If these passages don\'t answer it, say you couldn\'t find it in the parts of the book that were searched and suggest a more specific question'}, then answer briefly from general knowledge, clearly labelled as general knowledge. Keep answers under 180 words unless asked for more. Use plain, friendly language.`;
+}
+function chatInstructions(question,scope){
+  if(S.chat.mode!=='examine'&&(scope||S.chat.scope)==='book') return bookInstructions(question||'');
   const sec=S.book.sections[S.sec];
   const base=`You are the reading companion inside a reading app. The reader is reading "${S.meta.title}"${S.meta.author?` by ${S.meta.author}`:''}, currently the section "${sec.title}" (section ${S.sec+1} of ${S.book.sections.length}). Here is that section, with paragraph numbers in brackets:\n\n<section>\n${sectionContext()}</section>\n\n`;
   if(S.chat.mode==='examine') return base+`Your role: a friendly but rigorous examiner who cross-questions the reader to test and deepen their understanding of this section. Ask exactly ONE question per message. Vary the kind of question: recall of a key point, why or how something happens, an implication, an assumption the author makes, a counterargument, or applying an idea to a new situation. After each answer, say in one or two sentences what was right and what was missing or wrong, citing the paragraph as [¶n], then ask the next question, a little harder than the last. If the reader is stuck, give a hint instead of the answer. Keep each message under 90 words. Use plain language.`;
@@ -1911,7 +1971,7 @@ function chatInstructions(){
 }
 function md(s){
   const lines=esc(s).split('\n');let html='',list=null;
-  const inl=t=>t.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*\w])\*(?!\s)([^*]+?)\*(?!\w)/g,'$1<em>$2</em>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\[?¶\s?(\d+)(?:\s?[–-]\s?\d+)?\]?/g,(m,a)=>`<button class="cite" data-para="${a}">¶${a}</button>`);
+  const inl=t=>t.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*\w])\*(?!\s)([^*]+?)\*(?!\w)/g,'$1<em>$2</em>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\[?(?:§\s?(\d+)[\s,·]*)?¶\s?(\d+)(?:\s?[–-]\s?\d+)?\]?/g,(m,sc,a)=>sc?`<button class="cite" data-s="${sc}" data-para="${a}" title="Section ${sc}, paragraph ${a}">§${sc} ¶${a}</button>`:`<button class="cite" data-para="${a}">¶${a}</button>`);
   for(const ln of lines){
     const m=ln.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
     if(m){const tag=/^\s*\d/.test(ln)?'ol':'ul';if(list!==tag){if(list)html+=`</${list}>`;list=tag;html+=`<${tag}>`;}html+=`<li>${inl(m[1])}</li>`;continue;}
@@ -1928,13 +1988,15 @@ function renderChatIntro(){
   const t=esc(S.book.sections[S.sec].title);
   chatEl.innerHTML=S.chat.mode==='examine'
     ?`<div class="chat-intro"><p><strong>Cross-examine me.</strong> Claude asks you one probing question at a time about “${t}”, checks your answer against the text, then pushes a little harder.</p><p><button class="btn primary small" data-begin>Start the questions</button></p></div>`
-    :`<div class="chat-intro"><p><strong>Ask the text.</strong> Ask anything about “${t}”. Answers point to the paragraph they came from — tap a ¶ number to jump there.</p><p>You can also select a passage in the book and choose Explain or Define.</p></div>`;
+    :S.chat.scope==='book'
+    ?`<div class="chat-intro"><p><strong>Ask anything about this book.</strong> Who did what, why something happened, what an idea means, where a topic comes up. Answers point to the exact place in the book: tap a §¶ link to jump there.</p><p>You can also select a passage and choose Explain or Define.</p></div>`
+    :`<div class="chat-intro"><p><strong>Ask about “${t}”.</strong> Answers come from this section and point to the paragraph they came from: tap a ¶ number to jump there.</p><p>You can also select a passage in the book and choose Explain or Define.</p></div>`;
 }
 function renderChat(){chatEl.innerHTML='';renderChatIntro();}
 function addMsg(kind,html){const intro=chatEl.querySelector('.chat-intro');if(intro)intro.remove();const d=document.createElement('div');d.className='msg '+kind;d.innerHTML=html;chatEl.append(d);chatEl.scrollTop=chatEl.scrollHeight;return d;}
 function addSys(t){addMsg('sys',esc(t));}
 function setBusy(b){S.chat.busy=b;$('#askSend').hidden=b;$('#askStop').hidden=!b;$$('#chips .chip').forEach(c=>c.disabled=b);}
-async function sendChat(text,display){
+async function sendChat(text,display,opts={}){
   if(!S.book||S.chat.busy) return;
   const sample=await getSample();if(!sample)return;
   S.chat.turns.push({role:'user',content:text});
@@ -1942,7 +2004,8 @@ async function sendChat(text,display){
   const bubble=addMsg('ai','<span class="dots">Thinking</span>');bubble.classList.add('thinking');
   const ctl=new AbortController();S.chat.ctl=ctl;setBusy(true);
   const turns=S.chat.turns.slice(-14);
-  const input=[{role:'user',content:chatInstructions()},...turns.map(t=>({role:t.role,content:t.content}))];
+  const prevQ=[...S.chat.turns].reverse().filter(t=>t.role==='user').slice(0,2).map(t=>t.content).join(' ');
+  const input=[{role:'user',content:chatInstructions(prevQ,opts.scope)},...turns.map(t=>({role:t.role,content:t.content}))];
   const sec=S.sec;
   try{
     const r=await sample(input,{cache:false,signal:ctl.signal,onText:({text})=>{bubble.classList.remove('thinking');bubble.innerHTML=md(text);bubble.dataset.sec=sec;chatEl.scrollTop=chatEl.scrollHeight;}});
@@ -1963,21 +2026,26 @@ $('#chips').addEventListener('click',e=>{const c=e.target.closest('[data-chip]')
     terms:['List the 5–8 most important terms, names or ideas in this section, each with a one-line plain-language definition and a paragraph citation.','Key terms'],
     simple:['Explain the main idea of this section as if to a curious 12-year-old, in under 120 words.','Explain it simply'],
     life:['Give two or three concrete, everyday examples of how the ideas in this section apply in real life. Keep it short.','Real-life examples']}[k];
-  if(P) sendChat(P[0],P[1]);});
+  if(P) sendChat(P[0],P[1],{scope:'section'});});
 $('#chatMode').addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b||S.chat.busy)return;const m=b.dataset.cm;if(m===S.chat.mode)return;
   S.chat.mode=m;$$('#chatMode button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.cm===m));
   S.chat.turns=[];renderChat();
-  $('#askIn').placeholder=m==='examine'?'Your answer…':'Ask about this section…';});
+  $('#askScope').hidden=m==='examine';askPlaceholder();});
+function askPlaceholder(){$('#askIn').placeholder=S.chat.mode==='examine'?'Your answer…':S.chat.scope==='book'?'Ask anything about this book…':'Ask about this section…';}
+S.chat.scope=LS.get('fx.askScope','book')==='section'?'section':'book';
+$$('#askScope button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.sc===S.chat.scope));askPlaceholder();
+$('#askScope').addEventListener('click',e=>{const b=e.target.closest('[data-sc]');if(!b||S.chat.busy)return;S.chat.scope=b.dataset.sc;LS.set('fx.askScope',S.chat.scope);$$('#askScope button').forEach(x=>x.setAttribute('aria-pressed',x===b));askPlaceholder();if(!S.chat.turns.length)renderChat();});
+function openAsk(){openStudy('discuss');if(S.chat.mode!=='ask'){S.chat.mode='ask';$$('#chatMode button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.cm==='ask'));$('#askScope').hidden=false;S.chat.turns=[];renderChat();askPlaceholder();}setTimeout(()=>$('#askIn').focus(),50);}
 chatEl.addEventListener('click',e=>{
   if(e.target.closest('[data-begin]')){sendChat('Begin. Ask me your first question.',null);return;}
-  const c=e.target.closest('.cite');if(!c)return;const msg=c.closest('[data-sec]');const sec=msg?+msg.dataset.sec:S.sec;
+  const c=e.target.closest('.cite');if(!c)return;const msg=c.closest('[data-sec]');const sec=c.dataset.s?+c.dataset.s-1:msg?+msg.dataset.sec:S.sec;
   const n=+c.dataset.para-1;if(S.book&&S.book.sections[sec]&&n>=0&&n<S.book.sections[sec].paras.length)jumpTo(sec,n);});
 function explain(q){openStudy('discuss');if(S.chat.mode!=='ask'){S.chat.mode='ask';$$('#chatMode button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.cm==='ask'));S.chat.turns=[];renderChat();}
-  sendChat(`Explain this passage in plain language, and say how it fits into the section: “${q}”`,`Explain: “${short(q)}”`);}
+  sendChat(`Explain this passage in plain language, and say how it fits into the section: “${q}”`,`Explain: “${short(q)}”`,{scope:'section'});}
 function define(rg){
   const word=quoteOf(rg.a,rg.b).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');const s=SENTS[SENTOF[rg.a]];const sent=s?quoteOf(s.a,s.b-1):'';
   openStudy('discuss');if(S.chat.mode!=='ask'){S.chat.mode='ask';$$('#chatMode button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.cm==='ask'));S.chat.turns=[];renderChat();}
-  sendChat(`Define “${word}” as it is used in this sentence: “${sent}”. Give the part of speech, a one-line plain definition, and one short example sentence of your own. Under 60 words.`,`Define “${word}”`);
+  sendChat(`Define “${word}” as it is used in this sentence: “${sent}”. Give the part of speech, a one-line plain definition, and one short example sentence of your own. Under 60 words.`,`Define “${word}”`,{scope:'section'});
 }
 
 /* ---------------- summarise ---------------- */
@@ -2035,7 +2103,7 @@ ${sectionContext(60000)}</section>`;
 }
 $('#sumOut').addEventListener('click',async e=>{
   const c=e.target.closest('.cite');
-  if(c){const card=c.closest('[data-sec]');const sec=card?+card.dataset.sec:S.sec;const n=+c.dataset.para-1;if(S.book&&S.book.sections[sec]&&n>=0&&n<S.book.sections[sec].paras.length)jumpTo(sec,n);return;}
+  if(c){const card=c.closest('[data-sec]');const sec=c.dataset.s?+c.dataset.s-1:card?+card.dataset.sec:S.sec;const n=+c.dataset.para-1;if(S.book&&S.book.sections[sec]&&n>=0&&n<S.book.sections[sec].paras.length)jumpTo(sec,n);return;}
   const a=e.target.closest('[data-sact]');if(!a) return;
   if(a.dataset.sact==='again') summarise(true);
   else if(a.dataset.sact==='copy'){const t=S.meta.sums&&S.meta.sums[S.sec];if(!t)return;try{await navigator.clipboard.writeText(t.text);toast('Summary copied.');}catch(err){toast('The clipboard was blocked.','error');}}
@@ -2311,25 +2379,42 @@ function fbCard(x,i){
   const cover=x.cover?`<img class="fb-cover" src="${x.cover}" alt="" loading="lazy">`:`<div class="fb-cover none" style="--h:${hue(x.title)}"></div>`;
   return `<div class="fb-item">${cover}<div class="fb-info"><div class="fb-t">${esc(x.title)}</div><div class="fb-m">${esc(x.authors||'Unknown author')}${x.year?` · ${esc(String(x.year))}`:''}</div>${badge}<div class="fb-acts">${acts.join('')}</div></div></div>`;
 }
+async function fbPgFor(x){
+  // Open Library often lists the Gutenberg number on another edition of the same book.
+  const author=(x.authors.split(',')[0]||'').trim(),last=author.toLowerCase().split(/\s+/).pop()||'';
+  const title=x.title.split(/[;:(]/)[0].trim();
+  try{
+    const r=await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(title+' '+author)}&limit=20&fields=id_project_gutenberg,author_name,title`);
+    const d=await r.json();
+    for(const doc of d.docs||[]){
+      if(last&&!(doc.author_name||[]).join(' ').toLowerCase().includes(last)) continue;
+      const id=(doc.id_project_gutenberg||[]).find(v=>/^\d{1,6}$/.test(v));
+      if(id) return id;
+    }
+  }catch(e){}
+  return '';
+}
 async function fbAdd(i,btn){
   const x=FB.items[i];if(!x) return;
   btn.disabled=true;btn.textContent='Downloading…';
   let blob=null,err='';
-  if(x.se){ // Standard Ebooks allows direct downloads and has the best-formatted editions
+  const pg=x.pg||await fbPgFor(x);
+  if(pg){
     try{
-      const r=await fetch(`https://standardebooks.org/ebooks/${x.se}/downloads/${x.se.replace(/\//g,'_')}.epub?source=download`);
-      if(r.ok&&/epub|zip|octet/.test(r.headers.get('content-type')||'')) blob=await r.blob();
-    }catch(e){}
-  }
-  if(!blob&&x.pg){
-    try{
-      const r=await fetch('/api/book',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pg:x.pg})});
+      const r=await fetch('/api/book',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pg})});
       if(r.ok) blob=await r.blob(); else {const j=await r.json().catch(()=>null);err=(j&&j.message)||'';}
     }catch(e){}
   }
+  if(!blob&&x.se){
+    // Standard Ebooks sends downloads through its own page, so hand the reader over to it.
+    const a=document.createElement('a');a.className='btn small';a.href=`https://standardebooks.org/ebooks/${x.se}`;a.target='_blank';a.rel='noopener';a.textContent='Get it from Standard Ebooks';
+    btn.replaceWith(a);
+    toast('Download the EPUB from Standard Ebooks, then drop the file here to add it.');
+    return;
+  }
   if(!blob){btn.disabled=false;btn.textContent='Add to my library';toast(err||'That book couldn’t be downloaded. Try again in a minute.','error');return;}
   closeFind();
-  await importFile(new File([blob],`${x.title.replace(/[\\/:*?"<>|]+/g,'').slice(0,80)||'book'}.epub`,{type:'application/epub+zip'}));
+  await importFile(new File([blob],`${x.title.replace(/[\/:*?"<>|]+/g,'').slice(0,80)||'book'}.epub`,{type:'application/epub+zip'}));
 }
 $('#fbForm').addEventListener('submit',e=>{e.preventDefault();fbSearch();});
 $('#fbFree').onchange=()=>{if($('#fbIn').value.trim())fbSearch();};
