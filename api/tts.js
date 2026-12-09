@@ -85,6 +85,13 @@ export default async function handler(req, res) {
   }
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const voice = VOICES.includes(body?.voice) ? body.voice : VOICES[0];
+  const PAUSE_STYLE = {
+    off: "",
+    short: ", with brief natural pauses at commas and full stops",
+    normal: ", pausing clearly at commas and a little longer at the end of each sentence",
+    long: ", taking deliberate pauses at every comma and a full breath at the end of each sentence",
+  };
+  const style = STYLE + (PAUSE_STYLE[body?.pauses] ?? PAUSE_STYLE.normal);
   if (!text || text.length > MAX_TEXT) return sendJson(res, 400, { code: "invalid_request", message: "Send between 1 and 1500 characters." });
 
   const base = process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
@@ -95,7 +102,7 @@ export default async function handler(req, res) {
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
       body: JSON.stringify({
         model: TTS_MODEL,
-        input: [{ type: "user_input", content: [{ type: "text", text, annotations: [{ type: "speech_metadata", style: STYLE }] }] }],
+        input: [{ type: "user_input", content: [{ type: "text", text, annotations: [{ type: "speech_metadata", style }] }] }],
         response_format: { type: "audio" },
         generation_config: { speech_config: [{ voice }] },
       }),

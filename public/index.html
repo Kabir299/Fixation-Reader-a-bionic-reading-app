@@ -582,6 +582,7 @@ a.btn.primary{color:var(--accent-ink)}
     <div style="grid-column:1/-1"><label for="setMeasure">Line length</label><div class="range"><input type="range" id="setMeasure" min="40" max="90" step="1"><output id="setMeasureOut"></output></div></div>
   </div>
   <div class="field"><span class="lbl">Page</span><div class="seg" id="setPaper"><button data-paper="auto">Match app</button><button data-paper="paper">Paper</button><button data-paper="sepia">Sepia</button><button data-paper="night">Night</button></div></div>
+  <div class="field"><span class="lbl">Pause at punctuation<small>A short stop at commas, longer at full stops and between paragraphs, in Pacer, Flash and read-aloud</small></span><div class="seg" id="setPauses"><button data-pz="off">Off</button><button data-pz="short">Short</button><button data-pz="normal">Normal</button><button data-pz="long">Long</button></div></div>
   <div class="field"><div class="field-row"><label for="setFollow">Scroll with the reading<small>Keeps the current line in view while playing</small></label><span class="switch"><input type="checkbox" id="setFollow"><i></i></span></div></div>
   <div class="field"><span class="lbl">Voices</span><p class="hint" style="margin:0">AI voices sound the most natural; they take a second or two to start each paragraph. Device voices start instantly. The best device voices are the “Natural” voices in Microsoft Edge and the Google voices in Chrome, and phones can download enhanced voices in their speech settings.</p></div>
   <div class="field keys"><span><kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> sentence · <kbd>[</kbd><kbd>]</kbd> section · <kbd>F</kbd> flash · <kbd>B</kbd> bold starts · <kbd>S</kbd> study · <kbd>L</kbd> library</span></div>
@@ -746,7 +747,7 @@ const DB=(()=>{
 })();
 
 /* ---------------- state ---------------- */
-const DEF={bionic:true,fix:3,sacc:1,rest:72,font:'literata',fs:20,lh:1.75,measure:66,paper:'auto',follow:true,wpm:300,rate:1,voice:'',voicePicked:false,mode:'pacer'};
+const DEF={bionic:true,fix:3,sacc:1,rest:72,font:'literata',fs:20,lh:1.75,measure:66,paper:'auto',follow:true,wpm:300,rate:1,voice:'',voicePicked:false,mode:'pacer',pauses:'normal'};
 const S={set:Object.assign({},DEF,LS.get('fx.settings',{})),metas:[],book:null,meta:null,sec:0,cur:0,playing:false,tok:0,timer:null,sentOn:-1,
   chat:{mode:'ask',scope:'book',turns:[],ctl:null,busy:false},quiz:null,quizLevel:'understand',quizCount:5,voices:[],aiVoices:[],aiChecked:false,bestDevice:'',userScrollAt:0,lastAct:Date.now(),prevMode:'listen',selRange:null,hlActive:null};
 let TOK=[],WP=[],PST=[],SENTS=[],SENTOF=[],spans=[];
@@ -1523,6 +1524,8 @@ function updatePlayBtn(){
   $('#btnPlay').setAttribute('aria-label',S.playing?'Pause':'Play');
 }
 function currentVoice(){return S.voices.find(v=>v.voiceURI===S.set.voice)||null;}
+const SPEECH_GAP={off:{s:0,p:250},short:{s:120,p:400},normal:{s:300,p:700},long:{s:600,p:1100}};
+function speechGap(end){if(end>=TOK.length)return 0;const g=SPEECH_GAP[S.set.pauses]||SPEECH_GAP.normal;return (WP[end]!==WP[end-1]?g.p:g.s)/Math.max(0.5,S.set.rate);}
 function speakFrom(w){
   if(!S.playing) return;
   if(w>=TOK.length) return onSectionEnd();
@@ -1538,7 +1541,7 @@ function speakFrom(w){
   u.rate=S.set.rate;
   u.onboundary=e=>{if(my!==S.tok)return;if(e.name&&e.name!=='word')return;let lo=0,hi=offs.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(offs[m]<=e.charIndex)lo=m;else hi=m-1;}setCur(w+lo);};
   // A short breath between paragraphs, like a narrator.
-  u.onend=()=>{if(my!==S.tok||!S.playing)return;if(end<TOK.length&&WP[end]!==WP[end-1])S.timer=setTimeout(()=>{if(my===S.tok&&S.playing)speakFrom(end);},320);else speakFrom(end);};
+  u.onend=()=>{if(my!==S.tok||!S.playing)return;const gap=speechGap(end);if(gap>0)S.timer=setTimeout(()=>{if(my===S.tok&&S.playing)speakFrom(end);},gap);else speakFrom(end);};
   u.onerror=e=>{if(my!==S.tok)return;if(e.error==='interrupted'||e.error==='canceled')return;pause();toast(`The voice stopped (${e.error}). Try another voice, or use Pacer.`,'error');};
   clearInterval(S.keep);
   if(v&&/google/i.test(v.name)) S.keep=setInterval(()=>{if(speechSynthesis.speaking&&!speechSynthesis.paused){speechSynthesis.pause();speechSynthesis.resume();}},10000);
@@ -1555,9 +1558,9 @@ function aiChunk(w){
   return {a:w,b:end,text:TOK.slice(w,end).join(' ').replace(/[*_#•]+/g,'').slice(0,1500)};
 }
 function aiFetch(ch,voice){
-  const key=[S.meta.id,S.sec,ch.a,ch.b,voice].join(':');
+  const key=[S.meta.id,S.sec,ch.a,ch.b,voice,S.set.pauses].join(':');
   if(AI.cache.has(key))return AI.cache.get(key);
-  const p=fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ch.text,voice})})
+  const p=fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ch.text,voice,pauses:S.set.pauses})})
     .then(async r=>{if(!r.ok){let j={};try{j=await r.json();}catch(e){}throw {code:j.code||'upstream_error'};}return URL.createObjectURL(await r.blob());});
   p.catch(()=>AI.cache.delete(key));
   AI.cache.set(key,p);
@@ -1587,7 +1590,7 @@ async function aiSpeakFrom(w){
   if(au.readyState>=1)seek();else au.addEventListener('loadedmetadata',seek,{once:true});
   let raf=0;
   const tick=()=>{if(my!==S.tok)return;if(au.duration&&isFinite(au.duration)){const pos=au.currentTime/au.duration*tot;let lo=0,hi=offs.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(offs[m]<=pos)lo=m;else hi=m-1;}const wi=ch.a+lo;if(wi!==S.cur){setCur(wi);setSentence(SENTOF[wi]);}}raf=requestAnimationFrame(tick);};
-  au.onended=()=>{cancelAnimationFrame(raf);if(my!==S.tok||!S.playing)return;AI.last=null;aiSpeakFrom(ch.b);};
+  au.onended=()=>{cancelAnimationFrame(raf);if(my!==S.tok||!S.playing)return;AI.last=null;const gap=ch.b<TOK.length&&WP[ch.b]!==WP[ch.b-1]?speechGap(ch.b):0;if(gap>0)S.timer=setTimeout(()=>{if(my===S.tok&&S.playing)aiSpeakFrom(ch.b);},gap);else aiSpeakFrom(ch.b);};
   au.onerror=()=>{cancelAnimationFrame(raf);if(my!==S.tok)return;aiFail({code:'upstream_error'},S.cur);};
   try{await au.play();}catch(e){if(my!==S.tok)return;btn.classList.remove('loading');return aiFail({code:'playback'},w);}
   btn.classList.remove('loading');
@@ -1602,10 +1605,22 @@ function aiFail(e,w){
   toast(why+', so a device voice is reading instead.');
   speakFrom(w);
 }
-function wordDelay(t){const base=60000/S.set.wpm;let d=base*(0.75+Math.min(t.length,14)/18);if(/[.!?…]["'”’)\]]*$/.test(t))d*=2.1;else if(/[,;:—–]["'”’)]*$/.test(t))d*=1.45;return d;}
+// Extra time after punctuation, as [word-lengths, at least this many ms]: comma, sentence end, paragraph end.
+const PAUSE={off:null,short:{c:[0.4,90],s:[1,200],p:[1.6,350]},normal:{c:[0.8,160],s:[1.8,320],p:[2.8,550]},long:{c:[1.5,280],s:[3,550],p:[4.5,900]}};
+function pauseMs(kind){const P=PAUSE[S.set.pauses]||null;if(!P)return 0;const [u,min]=P[kind];return Math.max(u*60000/S.set.wpm,min);}
+function wordDelay(t,i){
+  const base=60000/S.set.wpm;let d=base*(0.75+Math.min(t.length,14)/18);
+  const P=PAUSE[S.set.pauses];
+  if(!P) return d;
+  const paraEnd=i!=null&&i<TOK.length-1&&WP[i+1]!==WP[i];
+  if(paraEnd) d+=pauseMs('p');
+  else if(/[.!?…]["'”’)\]]*$/.test(t)) d+=pauseMs('s');
+  else if(/[,;:—–]["'”’)]*$/.test(t)) d+=pauseMs('c');
+  return d;
+}
 function paceFrom(w){
   clearTimeout(S.timer);const my=++S.tok;
-  const step=i=>{if(my!==S.tok||!S.playing)return;if(i>=TOK.length)return onSectionEnd();setSentence(SENTOF[i]);setCur(i);S.timer=setTimeout(()=>step(i+1),wordDelay(TOK[i]));};
+  const step=i=>{if(my!==S.tok||!S.playing)return;if(i>=TOK.length)return onSectionEnd();setSentence(SENTOF[i]);setCur(i);S.timer=setTimeout(()=>step(i+1),wordDelay(TOK[i],i));};
   step(w);
 }
 function onSectionEnd(){
@@ -1725,6 +1740,7 @@ function applySettings(){
   $('#setMeasure').value=s.measure;$('#setMeasureOut').textContent=s.measure+' ch';$('#setFollow').checked=s.follow;
   $$('#setSacc button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.sacc===s.sacc));
   $$('#setPaper button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.paper===s.paper));
+  $$('#setPauses button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pz===(s.pauses||'normal')));
   renderPreview();
 }
 function renderPreview(){
@@ -1743,6 +1759,7 @@ $('#setFs').oninput=e=>setOpt('fs',+e.target.value);
 $('#setLh').oninput=e=>setOpt('lh',+e.target.value);
 $('#setMeasure').oninput=e=>setOpt('measure',+e.target.value);
 $('#setPaper').onclick=e=>{const b=e.target.closest('[data-paper]');if(b)setOpt('paper',b.dataset.paper);};
+$('#setPauses').onclick=e=>{const b=e.target.closest('[data-pz]');if(b)setOpt('pauses',b.dataset.pz);};
 $('#setFollow').onchange=e=>setOpt('follow',e.target.checked);
 $('#btnSettings').onclick=e=>{e.stopPropagation();$('#settings').hidden=!$('#settings').hidden;};
 $('#setClose').onclick=()=>$('#settings').hidden=true;
